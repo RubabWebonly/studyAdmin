@@ -1,0 +1,5 @@
+@import "tailwindcss";
+
+/* Opsional: global fonda açıq boz */
+html, body, #root { height: 100%; }
+body { background: #EEF2F7; }

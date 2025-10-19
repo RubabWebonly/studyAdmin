@@ -1,0 +1,9 @@
+@font-face {
+  font-family: "MadaniArabic-SemiBold";
+  src: url("../assets/fonts/MadaniArabic-SemiBold.woff2") format("woff2"),
+       url("../assets/fonts/MadaniArabic-SemiBold.woff") format("woff"),
+       url("../assets/fonts/MadaniArabic-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
