@@ -62,11 +62,11 @@ function NumberBadge({ value = "01" }) {
   );
 }
 
-/* Başlıq pill — mavidən ağa doğru gradient (sol → sağ) */
+/* Başlıq pill */
 function TitlePill({ children }) {
   return (
     <div
-      className="inline-flex items-center"
+      className="inline-flex items-center ac-titlepill"
       style={{
         width: 203,
         height: 38,
@@ -86,7 +86,6 @@ function TitlePill({ children }) {
   );
 }
 
-/* Kontent kartı — 1055x97, radius 8, #C5DBFE sərhəd, gradient fon */
 function TextCard({ children }) {
   return (
     <div
@@ -102,7 +101,6 @@ function TextCard({ children }) {
   );
 }
 
-/* Kiçik dairəvi ikon düyməsi */
 function IconBtn({ title, onClick, children }) {
   return (
     <button
@@ -126,7 +124,7 @@ function AddButton({ onClick }) {
   return (
     <button
       onClick={onClick}
-      className="inline-flex items-center gap-2 rounded-[18px]"
+      className="inline-flex items-center gap-2 rounded-[18px] add-btn"
       style={{
         height: 40, padding: "6px 20px", background: "#FDC800",
         fontFamily: '"MadaniArabic-Regular", system-ui',
@@ -144,8 +142,8 @@ function AddButton({ onClick }) {
   );
 }
 
-/* ---- Mətnin qısaldılması / “Daha çoxunu gör” ---- */
-const TEXT_LIMIT = 220; // istəyə görə dəyişmək olar
+/* ---- Mətnin qısaldılması ---- */
+const TEXT_LIMIT = 220;
 function clampText(s = "", limit = TEXT_LIMIT) {
   const x = String(s);
   if (x.length <= limit) return { text: x, truncated: false };
@@ -179,7 +177,6 @@ export default function AdminCompany() {
   const [openSearch, setOpenSearch] = useState(false);
   const [openLang, setOpenLang] = useState(false);
 
-  // genişlənmə idarəsi: { [sectionId]: true/false }
   const [expanded, setExpanded] = useState({});
   const toggleExpand = (id) =>
     setExpanded((p) => ({ ...p, [id]: !p[id] }));
@@ -242,22 +239,47 @@ export default function AdminCompany() {
   };
 
   return (
-    <div className="space-y-6 max-w-[1200px] mx-auto px-4">
+    <div className="space-y-6 max-w-[1200px] mx-auto px-4 ac-wrap">
+      {/* ==== Responsive CSS (yalnız ölçülər) ==== */}
+      <style>{`
+        /* Tablet (<=1024) */
+        @media (max-width:1023.98px){
+          .ac-top{flex-direction:column; gap:12px;}
+          .ac-right{align-self:stretch; flex-direction:row; justify-content:space-between; align-items:center;}
+          .add-btn{height:38px; padding:6px 16px;}
+          .ac-titlepill{width:auto !important; max-width:100%; white-space:normal; word-break:break-word;}
+          .ac-head{flex-direction:column; align-items:flex-start; gap:10px;}
+          .ac-ops button{height:38px;}
+          .ac-nb{transform:scale(.85); transform-origin:left top;}
+          .ac-searchpop,.ac-langpop{width:min(92vw,360px);}
+        }
+        /* Phone (<=640): badge gizlə, mətnə tam en ver */
+        @media (max-width:639.98px){
+          .ac-title{font-size:26px !important;}
+          .ac-right{gap:10px;}
+          .add-btn{width:100%;}
+          .ac-ops{width:100%; gap:8px;}
+          .ac-ops button{flex:1 1 0;}
+          .ac-wrap{padding-left:12px; padding-right:12px;}
+          .ac-row{gap:8px !important;}
+          .ac-nb{display:none !important;} /* <-- badge off on phones */
+        }
+      `}</style>
+
       {/* Top bar */}
-      <div className="flex items-start justify-between pt-4">
-        <h1 className="text-[32px] font-semibold" style={{ color: "#264299", fontFamily: '"MadaniArabic-SemiBold", system-ui' }}>
+      <div className="flex items-start justify-between pt-4 ac-top">
+        <h1 className="ac-title text-[32px] font-semibold" style={{ color: "#264299", fontFamily: '"MadaniArabic-SemiBold", system-ui' }}>
           Şirkətimiz
         </h1>
 
-        {/* sağ üst: ikonlar + aşağıda düymə */}
-        <div className="flex flex-col items-end gap-2">
+        <div className="ac-right flex flex-col items-end gap-2">
           <div className="relative flex items-center gap-2">
             <div className="relative">
               <IconBtn title="Axtarış" onClick={() => { setOpenSearch(v => !v); setOpenLang(false); }}>
                 <Search className="w-4 h-4" />
               </IconBtn>
               {openSearch && (
-                <div className="absolute right-0 mt-2 z-20 rounded-xl border shadow bg-white p-2 flex items-center gap-2" style={{ borderColor: "rgba(38,66,153,0.2)" }}>
+                <div className="ac-searchpop absolute right-0 mt-2 z-20 rounded-xl border shadow bg-white p-2 flex items-center gap-2" style={{ borderColor: "rgba(38,66,153,0.2)" }}>
                   <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Axtar..." className="h-9 w-48 rounded-lg border px-3 outline-none" style={{ borderColor: "rgba(38,66,153,0.25)" }} />
                   <button onClick={() => { setOpenSearch(false); load(); }} className="h-9 px-3 rounded-lg text-white" style={{ background: "#264299" }}>Axtar</button>
                 </div>
@@ -269,7 +291,7 @@ export default function AdminCompany() {
                 <Globe2 className="w-4 h-4" />
               </IconBtn>
               {openLang && (
-                <div className="absolute right-0 mt-2 z-20 rounded-xl border shadow bg-white p-2" style={{ borderColor: "rgba(38,66,153,0.2)" }}>
+                <div className="ac-langpop absolute right-0 mt-2 z-20 rounded-xl border shadow bg-white p-2" style={{ borderColor: "rgba(38,66,153,0.2)" }}>
                   <select value={currentLang} onChange={(e) => { setCurrentLang(e.target.value); setOpenLang(false); }} className="bg-transparent outline-none text-[#264299] text-sm" style={{ fontFamily: '"MadaniArabic-SemiBold", system-ui' }}>
                     {SUPPORTED_LANGS.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
                   </select>
@@ -344,11 +366,11 @@ export default function AdminCompany() {
             const T = LABELS[currentLang] || LABELS.az;
 
             return (
-              <div key={s.id} className="rounded-2xl p-5" style={sectionBg}>
-                {/* Yuxarıda başlıq pill + sağda əməliyyatlar */}
-                <div className="flex items-center justify-between">
+              <div key={s.id} className="rounded-2xl p-5 ac-item" style={sectionBg}>
+                {/* Yuxarı: başlıq + əməliyyatlar */}
+                <div className="flex items-center justify-between ac-head">
                   <TitlePill>{l.heading || "—"}</TitlePill>
-                  <div className="flex items-center gap-2">
+                  <div className="ac-ops flex items-center gap-2">
                     <button onClick={() => openEdit(s)}
                             className="h-9 px-3 rounded-[12px] inline-flex items-center gap-2 text-white"
                             style={{ background: "#264299" }}>
@@ -362,11 +384,11 @@ export default function AdminCompany() {
                   </div>
                 </div>
 
-                {/* Aşağıda: nömrə + mətn eyni blokda (qısaltma + toggle) */}
+                {/* Aşağı: nömrə + mətn */}
                 <div className="mt-2">
                   <TextCard>
-                    <div className="flex items-center gap-3 md:gap-4">
-                      <NumberBadge value={num} />
+                    <div className="ac-row flex items-center gap-3 md:gap-4">
+                      <div className="ac-nb"><NumberBadge value={num} /></div>
                       <div className="flex-1">
                         {(() => {
                           const full = l.text || "";

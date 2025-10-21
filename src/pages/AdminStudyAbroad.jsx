@@ -1,13 +1,12 @@
 // src/pages/AdminStudyAbroad.jsx
 import { useEffect, useMemo, useState } from "react";
 import { Search, Globe2, Pencil, Plus, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
-// FLAGS (src/assets-dən import)
 import FlagTR from "../assets/Tr.png";
 import FlagEU from "../assets/Kanada.png";
 import FlagUA from "../assets/Uk.png";
 import FlagRU from "../assets/Ru.png";
 import FlagGE from "../assets/Gurc.png";
-import { useNavigate } from "react-router-dom";  
+import { useNavigate } from "react-router-dom";
 
 /* ================= API helper ================= */
 function normalizeBase(raw) {
@@ -42,16 +41,24 @@ const getSection02 = () => apiJson(`${API}/admin/studyabroad/sections/02`, { hea
 const putSection01 = (payload) => apiJson(`${API}/admin/studyabroad/sections/01`, { method: "PUT", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify(payload) });
 const putSection02 = (payload) => apiJson(`${API}/admin/studyabroad/sections/02`, { method: "PUT", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify(payload) });
 
-const listBlogCards = (slot) => apiJson(`${API}/admin/studyabroad/blogcards?slot=${slot}`, { headers: { ...authHeader() }});
-const createBlogCard = (p) => apiJson(`${API}/admin/studyabroad/blogcards`, { method: "POST", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify(p) });
-const updateBlogCard = (id, p) => apiJson(`${API}/admin/studyabroad/blogcards/${id}`, { method: "PUT", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify(p) });
-const deleteBlogCard = (id) => apiJson(`${API}/admin/studyabroad/blogcards/${id}`, { method: "DELETE", headers: { ...authHeader() }});
+// ⬇️ DİL PARAMETRİ əlavə etdik
+const listBlogCards = (slot, lang) =>
+  apiJson(
+    `${API}/admin/studyabroad/blogcards?slot=${slot}${lang ? `&lang=${encodeURIComponent(lang)}` : ""}`,
+    { headers: { ...authHeader() } }
+  );
+const createBlogCard = (p) =>
+  apiJson(`${API}/admin/studyabroad/blogcards`, { method: "POST", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify(p) });
+const updateBlogCard = (id, p) =>
+  apiJson(`${API}/admin/studyabroad/blogcards/${id}`, { method: "PUT", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify(p) });
+const deleteBlogCard = (id) =>
+  apiJson(`${API}/admin/studyabroad/blogcards/${id}`, { method: "DELETE", headers: { ...authHeader() }});
 
-/* ================= constants & atoms ================= */
+/* ================= constants ================= */
 const SUPPORTED_LANGS = ["az", "en", "ru", "tr"];
 const FLAG_ITEMS = [
   { code: "TR", label: "ATTESTATLA TƏHSİL", img: FlagTR, to: "/abroad/turkey" },
-  { code: "EU", label: "AVROPADA TƏHSİL",   img: FlagEU, to: "/abroad/europe" }, // istəsən sonra açarsan
+  { code: "EU", label: "AVROPADA TƏHSİL",   img: FlagEU, to: "/abroad/europe" },
   { code: "UA", label: "UKRAYNADA TƏHSİL",  img: FlagUA, to: "/abroad/ukraine" },
   { code: "RU", label: "RUSİYADA TƏHSİL",   img: FlagRU, to: "/abroad/russia" },
   { code: "GE", label: "GÜRCÜSTANDA TƏHSİL",img: FlagGE, to: "/abroad/georgia" },
@@ -72,15 +79,12 @@ function IconBtn({ title, onClick, children }) {
   );
 }
 
-/* ---- 01/02 BADGE: 37x37 kvadrat, kölgə; rəqəm ağ fill + #264299 kontur ---- */
+/* ---- 01/02 BADGE ---- */
 function NumberBadge({ value = "01" }) {
   return (
     <span
       className="inline-flex items-center justify-center select-none"
-      style={{
-        width: 37, height: 37, borderRadius: 8,
-        background: "#FFFFFF", boxShadow: "1px 1px 2px 0px #26429930",
-      }}
+      style={{ width: 37, height: 37, borderRadius: 8, background: "#FFFFFF", boxShadow: "1px 1px 2px 0px #26429930" }}
     >
       <span
         style={{
@@ -99,29 +103,14 @@ function NumberBadge({ value = "01" }) {
 function FlagTab({ img, label, active, onClick }) {
   return (
     <button onClick={onClick} className="group focus:outline-none">
-      {/* bayraq */}
-      <div
-        style={{
-          width: 45, height: 32,
-          borderTopLeftRadius: 8, borderTopRightRadius: 8,
-          overflow: "hidden",
-          boxShadow: "0px 0px 2px 0px #00000026",
-        }}
-      >
+      <div style={{ width: 45, height: 32, borderTopLeftRadius: 8, borderTopRightRadius: 8, overflow: "hidden", boxShadow: "0px 0px 2px 0px #00000026" }}>
         <img src={img} alt="" className="w-full h-full object-cover" />
       </div>
-
-      {/* label qutusu */}
       <div
         style={{
-          width: 199, height: 49,
-          borderBottomLeftRadius: 8, borderBottomRightRadius: 8,
-          /* DÜZGÜN QAT SIRASI: əvvəl yarı-şəffaf sarı gradient, altında ağ */
-          background:
-            "linear-gradient(271.71deg, rgba(253,200,0,0.25) 33.02%, rgba(255,255,255,0.25) 98.54%), #FFFFFF",
-          boxShadow: "0px 0px 2px 0px #00000026",
-          color: "#264299", // yazı rəngi
-          fontWeight: active ? 700 : 600,
+          width: 199, height: 49, borderBottomLeftRadius: 8, borderBottomRightRadius: 8,
+          background: "linear-gradient(271.71deg, rgba(253,200,0,0.25) 33.02%, rgba(255,255,255,0.25) 98.54%), #FFFFFF",
+          boxShadow: "0px 0px 2px 0px #00000026", color: "#264299", fontWeight: active ? 700 : 600,
         }}
         className="mt-1 flex items-center justify-center text-[13px] leading-none tracking-wide"
       >
@@ -131,21 +120,21 @@ function FlagTab({ img, label, active, onClick }) {
   );
 }
 
-
 /* ---- BLOG CARD ---- */
-function BlogCard({ item, index, expanded, onToggleExpand, onEdit, onDelete }) {
-  const L = item?.langs?.[0] || {};
+function BlogCard({ item, index, expanded, onToggleExpand, onEdit, onDelete, currentLang }) {
+  // Dil məlumatını təhlükəsiz götür: langs[] varsa ordan, yoxdursa kök sahələrdən.
+  const L =
+    (Array.isArray(item?.langs) && item.langs.find(x => x.lang === currentLang)) ||
+    (item?.lang && item.lang === currentLang ? item : null) ||
+    (Array.isArray(item?.langs) ? item.langs[0] : item) ||
+    {};
+
   const heading = L.heading || "Başlıq";
   const body = L.subheading || "Açıqlama...";
-
   const showMoreLink = (body || "").length > 140;
 
   return (
-    <div
-      className="relative rounded-lg p-3"
-      style={{ width: 344, height: 233, background: "#F9FAFC" }}
-    >
-      {/* Header */}
+    <div className="relative rounded-lg p-3 sab-card" style={{ background: "#F9FAFC" }}>
       <div className="flex items-center justify-between mb-2">
         <div className="text-[13px] font-semibold" style={{ color: "#264299" }}>
           Blogcard #{item?.orderIndex ?? index + 1}
@@ -160,43 +149,25 @@ function BlogCard({ item, index, expanded, onToggleExpand, onEdit, onDelete }) {
         </div>
       </div>
 
-      {/* Title box */}
-      <div
-        className="h-9 rounded-md flex items-center px-3 mb-2 overflow-hidden whitespace-nowrap text-ellipsis"
-        style={{ background: "#EBF1FC", border: "1px solid #C5DBFE" }}
-      >
+      <div className="h-9 rounded-md flex items-center px-3 mb-2 overflow-hidden whitespace-nowrap text-ellipsis" style={{ background: "#EBF1FC", border: "1px solid #C5DBFE" }}>
         <span className="text-sm font-medium" style={{ color: "#025191", fontFamily: '"MadaniArabic-Medium", system-ui' }}>
           {heading}
         </span>
       </div>
 
-      {/* Body box */}
-      <div
-        className="rounded-md p-3 text-[13px]"
-        style={{ background: "#EBF1FC", border: "1px solid #C5DBFE", color: "#0B2B4E" }}
-      >
+      <div className="rounded-md p-3 text-[13px]" style={{ background: "#EBF1FC", border: "1px solid #C5DBFE", color: "#0B2B4E" }}>
         <p
           style={
             expanded
               ? { maxHeight: 120, overflow: "auto", lineHeight: "22px" }
-              : {
-                  display: "-webkit-box",
-                  WebkitLineClamp: 3,
-                  WebkitBoxOrient: "vertical",
-                  overflow: "hidden",
-                  lineHeight: "22px",
-                }
+              : { display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", lineHeight: "22px" }
           }
         >
           {body}
         </p>
 
         {showMoreLink && (
-          <button
-            onClick={onToggleExpand}
-            className="mt-1 text-[12px] underline"
-            style={{ color: "#264299" }}
-          >
+          <button onClick={onToggleExpand} className="mt-1 text-[12px] underline" style={{ color: "#264299" }}>
             {expanded ? "Daha az" : "Daha çox oxu"}
           </button>
         )}
@@ -207,18 +178,16 @@ function BlogCard({ item, index, expanded, onToggleExpand, onEdit, onDelete }) {
 
 /* ============ Page ============ */
 export default function AdminStudyAbroad() {
-
-    const navigate = useNavigate();
+  const navigate = useNavigate();
   const [currentLang, setCurrentLang] = useState("az");
   const [activeFlag, setActiveFlag] = useState("TR");
 
   const [sec01, setSec01] = useState({ langs: [] });
   const [sec02, setSec02] = useState({ langs: [] });
 
-  const [b01, setB01] = useState([]); // blogcards for slot 1
-  const [b02, setB02] = useState([]); // blogcards for slot 2
+  const [b01, setB01] = useState([]);
+  const [b02, setB02] = useState([]);
 
-  // blogcard modal
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState(null);
   const [slotForModal, setSlotForModal] = useState(2);
@@ -226,19 +195,24 @@ export default function AdminStudyAbroad() {
   const [bcBody, setBcBody] = useState("");
   const [bcOrder, setBcOrder] = useState(1);
 
-  const sectionBg =
-    "linear-gradient(293.63deg, rgba(255,255,255,0.6) 29.14%, rgba(197,219,254,0.6) 177.99%)";
+  const [openSearch, setOpenSearch] = useState(false);
+  const [openLang, setOpenLang] = useState(false);
+
+  const sectionBg = "linear-gradient(293.63deg, rgba(255,255,255,0.6) 29.14%, rgba(197,219,254,0.6) 177.99%)";
 
   /* load */
-  async function loadAll() {
+  async function loadAll(lang = currentLang) {
     const [s1, s2, l1, l2] = await Promise.all([
-      getSection01(), getSection02(), listBlogCards(1), listBlogCards(2)
+      getSection01(),
+      getSection02(),
+      listBlogCards(1, lang), // ⬅️ dil ilə
+      listBlogCards(2, lang), // ⬅️ dil ilə
     ]);
     setSec01(s1); setSec02(s2); setB01(l1 || []); setB02(l2 || []);
   }
   useEffect(() => { loadAll(); }, []);
+  useEffect(() => { loadAll(currentLang); }, [currentLang]);
 
-  /* helpers */
   function langVal(sec, key) {
     const m = (sec.langs || []).find(x => x.lang === currentLang);
     return m?.[key] || "";
@@ -254,7 +228,7 @@ export default function AdminStudyAbroad() {
   async function saveSection(sectionKey) {
     const dto = { langs: (sectionKey === 1 ? sec01.langs : sec02.langs).filter(Boolean) };
     if (sectionKey === 1) await putSection01(dto); else await putSection02(dto);
-    await loadAll();
+    await loadAll(currentLang);
   }
 
   function openAddBlogCard(slot) {
@@ -268,7 +242,11 @@ export default function AdminStudyAbroad() {
     setEditing(item);
     setSlotForModal(item.slot);
     setBcOrder(item.orderIndex || 1);
-    const L = item.langs?.find(x => x.lang === currentLang) || item.langs?.[0] || {};
+    const L =
+      (Array.isArray(item.langs) && item.langs.find(x => x.lang === currentLang)) ||
+      (item?.lang === currentLang ? item : null) ||
+      (Array.isArray(item.langs) ? item.langs[0] : item) ||
+      {};
     setBcTitle(L.heading || "");
     setBcBody(L.subheading || "");
     setShowModal(true);
@@ -285,58 +263,94 @@ export default function AdminStudyAbroad() {
     setShowModal(false);
     setEditing(null);
     setBcTitle(""); setBcBody("");
-    await loadAll();
+    await loadAll(currentLang);
   }
   async function removeBlogCard(id) {
     if (!confirm("Silinsin?")) return;
     await deleteBlogCard(id);
-    await loadAll();
+    await loadAll(currentLang);
   }
 
-  const blogList1 = useMemo(() => b01, [b01]);
-  const blogList2 = useMemo(() => b02, [b02]);
+  function hasLang(it, lang) {
+    if (Array.isArray(it?.langs)) return it.langs.some(x => x.lang === lang);
+    if (it?.lang) return it.lang === lang;
+    return true; 
+  }
+  const blogList1 = useMemo(() => (b01 || []).filter(it => hasLang(it, currentLang)), [b01, currentLang]);
+  const blogList2 = useMemo(() => (b02 || []).filter(it => hasLang(it, currentLang)), [b02, currentLang]);
 
-  /* Blogcard viewer state */
   const PAGE_SIZE = 3;
   const [page, setPage] = useState(0);
   const [expandedMap, setExpandedMap] = useState({});
   useEffect(() => {
-    const totalPages = Math.max(1, Math.ceil((b02 || []).length / PAGE_SIZE));
+    const totalPages = Math.max(1, Math.ceil((blogList2 || []).length / PAGE_SIZE));
     if (page > totalPages - 1) setPage(totalPages - 1);
-  }, [b02, page]);
+  }, [blogList2, page]);
 
   return (
     <div className="space-y-6 max-w-[1200px] mx-auto px-4">
-      {/* top bar */}
-      <div className="flex items-start justify-between pt-4">
-        <h1 className="text-[32px] font-semibold" style={{ color: "#264299", fontFamily: '"MadaniArabic-SemiBold", system-ui' }}>
+      <style>{`
+        @media (max-width:1023.98px){
+          .sab-top{flex-direction:column; gap:12px;}
+          .sab-grid{grid-template-columns:1fr !important;}
+          .sab-left{height:auto !important;}
+          .sab-right{height:auto !important; padding:32px 20px !important;}
+          .sab-divider{max-width:1055px; width:100%;}
+        }
+        @media (max-width:639.98px){
+          .sab-title{font-size:26px !important;}
+          .sab-flags{gap:10px;}
+          .sab-card{min-height:220px;}
+        }
+      `}</style>
+
+      <div className="flex items-start justify-between pt-4 sab-top">
+        <h1 className="sab-title text-[32px] font-semibold" style={{ color: "#264299", fontFamily: '"MadaniArabic-SemiBold", system-ui' }}>
           Xaricdə təhsil
         </h1>
-        <div className="flex items-center gap-2">
-          <IconBtn title="Axtarış"><Search className="w-4 h-4" /></IconBtn>
-          <div className="flex items-center gap-1 rounded-lg bg-white/90 border border-[#264299]/20 px-2 h-8">
-            <Globe2 className="w-4 h-4 text-[#264299]" />
-            <select
-              value={currentLang}
-              onChange={(e) => setCurrentLang(e.target.value)}
-              className="bg-transparent outline-none text-[#264299] text-xs"
-              style={{ fontFamily: '"MadaniArabic-SemiBold", system-ui' }}
-            >
-              {SUPPORTED_LANGS.map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}
-            </select>
+
+        <div className="flex flex-col items-end gap-2">
+          <div className="relative flex items-center gap-2">
+            <div className="relative">
+              <IconBtn title="Axtarış" onClick={() => { setOpenSearch(v => !v); setOpenLang(false); }}>
+                <Search className="w-4 h-4" />
+              </IconBtn>
+              {openSearch && (
+                <div className="absolute right-0 mt-2 z-20 rounded-xl border shadow bg-white p-2 flex items-center gap-2" style={{ borderColor: "rgba(38,66,153,0.2)" }}>
+                  <input placeholder="Axtar..." className="h-9 w-48 rounded-lg border px-3 outline-none" style={{ borderColor: "rgba(38,66,153,0.25)" }} />
+                  <button onClick={() => setOpenSearch(false)} className="h-9 px-3 rounded-lg text-white" style={{ background: "#264299" }}>Axtar</button>
+                </div>
+              )}
+            </div>
+
+            <div className="relative">
+              <IconBtn title="Dil" onClick={() => { setOpenLang(v => !v); setOpenSearch(false); }}>
+                <Globe2 className="w-4 h-4" />
+              </IconBtn>
+              {openLang && (
+                <div className="absolute right-0 mt-2 z-20 rounded-xl border shadow bg-white p-2" style={{ borderColor: "rgba(38,66,153,0.2)" }}>
+                  <select
+                    value={currentLang}
+                    onChange={(e) => { setCurrentLang(e.target.value); setOpenLang(false); }}
+                    className="bg-transparent outline-none text-[#264299] text-sm"
+                    style={{ fontFamily: '"MadaniArabic-SemiBold", system-ui' }}
+                  >
+                    {SUPPORTED_LANGS.map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}
+                  </select>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Flag tabs */}
-      <div className="flex flex-wrap gap-3">
+      <div className="sab-flags flex flex-wrap gap-3">
         {FLAG_ITEMS.map(f => (
           <FlagTab key={f.code} img={f.img} label={f.label} active={activeFlag === f.code} onClick={() => navigate(f.to)} />
         ))}
       </div>
 
-      {/* SECTION 01 */}
-      <div className="mt-4 rounded-[8px] p-4" style={{ background: sectionBg, width: 1055 }}>
+      <div className="mt-4 rounded-[8px] p-4" style={{ background: sectionBg, maxWidth: 1055, width: "100%" }}>
         <div className="flex items-center gap-2 mb-3">
           <NumberBadge value="01" />
           <span style={{ color: "#025191", fontFamily: '"MadaniArabic-Medium", system-ui' }} className="text-[18px]">Heading</span>
@@ -359,13 +373,10 @@ export default function AdminStudyAbroad() {
         </div>
       </div>
 
-      {/* Divider line */}
-      <div style={{ width: 1055, borderTop: "1px solid #26429959" }} />
+      <div className="sab-divider" style={{ maxWidth: 1055, width: "100%", borderTop: "1px solid #26429959" }} />
 
-      {/* SECTION 02 + blog add slot (yan-yana) */}
-      <div className="grid grid-cols-[638px_399px] gap-4 items-stretch">
-        {/* left form */}
-        <div className="rounded-[8px] p-4" style={{ background: sectionBg, width: 638, height: 233 }}>
+      <div className="sab-grid grid gap-4 items-stretch" style={{ gridTemplateColumns: "638px 399px", maxWidth: 1055, width: "100%" }}>
+        <div className="sab-left rounded-[8px] p-4" style={{ background: sectionBg, height: 233 }}>
           <div className="flex items-center gap-2 mb-2">
             <NumberBadge value="02" />
             <span style={{ color: "#025191", fontFamily: '"MadaniArabic-Medium", system-ui' }} className="text-[18px]">Heading</span>
@@ -388,14 +399,10 @@ export default function AdminStudyAbroad() {
           </div>
         </div>
 
-        {/* right dashed placeholder */}
         <div
-          className="rounded-[8px] flex items-center justify-center text-center cursor-pointer"
+          className="sab-right rounded-[8px] flex items-center justify-center text-center cursor-pointer"
           onClick={() => openAddBlogCard(2)}
-          style={{
-            width: 399, height: 232, border: "1px dashed #264299",
-            background: sectionBg, padding: "102px 30px"
-          }}
+          style={{ border: "1px dashed #264299", background: sectionBg, padding: "102px 30px", height: 232 }}
         >
           <div className="space-y-1">
             <div className="inline-flex items-center justify-center w-8 h-8 rounded-full" style={{ background: "#264299" }}>
@@ -408,7 +415,6 @@ export default function AdminStudyAbroad() {
         </div>
       </div>
 
-      {/* Blogcards grid + pager */}
       {(() => {
         const total = blogList2.length;
         const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -417,18 +423,17 @@ export default function AdminStudyAbroad() {
 
         return (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-w-[1055px] w-full">
               {pageItems.map((it, i) => (
                 <BlogCard
                   key={it.id}
                   item={it}
                   index={start + i}
                   expanded={!!expandedMap[it.id]}
-                  onToggleExpand={() =>
-                    setExpandedMap((m) => ({ ...m, [it.id]: !m[it.id] }))
-                  }
+                  onToggleExpand={() => setExpandedMap((m) => ({ ...m, [it.id]: !m[it.id] }))}
                   onEdit={openEditBlogCard}
                   onDelete={removeBlogCard}
+                  currentLang={currentLang}
                 />
               ))}
             </div>
@@ -460,16 +465,14 @@ export default function AdminStudyAbroad() {
         );
       })()}
 
-      {/* ============ Modal ============ */}
       {showModal && (
         <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center">
-          <div className="bg-white rounded-2xl w-[520px] p-5 space-y-3">
+          <div className="bg-white rounded-2xl w-[520px] max-w-[92vw] p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div className="text-lg font-semibold" style={{ color: "#264299" }}>
                 {editing ? "Blogcard yenilə" : "Blogcard əlavə et"}
               </div>
-              <select value={currentLang} onChange={(e) => setCurrentLang(e.target.value)}
-                      className="border rounded-md px-2 h-8 text-sm">
+              <select value={currentLang} onChange={(e) => setCurrentLang(e.target.value)} className="border rounded-md px-2 h-8 text-sm">
                 {SUPPORTED_LANGS.map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}
               </select>
             </div>

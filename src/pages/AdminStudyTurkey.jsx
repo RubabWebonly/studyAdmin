@@ -1,10 +1,16 @@
 // src/pages/AdminStudyTurkey.jsx
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
-  Plus, Pencil, Trash2, Loader2, Globe2, ChevronRight, ChevronDown,
+  Plus, Pencil, Trash2, Loader2, Globe2, ChevronRight, ChevronLeft, ChevronDown, ChevronUp,
   Save, X as XIcon
 } from "lucide-react";
 import TrFlag from "../assets/Tr.png";
+
+/* ================= THEME (Europe üslubu) ================= */
+const BLUE = "#025191";
+const TITLE_BG = "#EBF1FC";
+const GLASS = "linear-gradient(293.63deg, rgba(255,255,255,0.6) 29.14%, rgba(197,219,254,0.6) 177.99%)";
+const CARD_BORDER = "#C5DBFE";
 
 /* ================= API BASE (etibarlı normalizasiya) ================= */
 function normalizeBase(raw) {
@@ -51,10 +57,8 @@ const LANGS = ["az", "en", "ru", "tr"];
 const blankI18n = () => ({ az: "", en: "", ru: "", tr: "" });
 const normLang = (x) => String(x || "").toLowerCase().slice(0, 2);
 
-/* ============ Helpers: enum map və payload oxuyucular ============ */
-const blogGroupToStr = (g) => ({ G1: "G1", G2: "G2", G3: "G3", G4: "G4" }[g] ?? "G1");
+/* ============ Helpers & mappers ============ */
 const blogGroupToNumber = (g) => ({ G1: 1, G2: 2, G3: 3, G4: 4 }[g] ?? 1);
-const docGroupToStr  = (g) => ({ D1: "D1", D2: "D2" }[g] ?? "D1");
 
 const readLang4 = (o) => ({
   az: o?.Az ?? o?.az ?? "",
@@ -64,7 +68,6 @@ const readLang4 = (o) => ({
 });
 
 const readLangsArray = (arr = [], mapFields = ["Heading"]) => {
-  // arr: [{ Lang:"az", Heading:"...", Subheading:"...", Text:"..." }]
   const out = Object.fromEntries(mapFields.map((f) => [f.toLowerCase(), blankI18n()]));
   for (const item of arr) {
     const l = normLang(item?.Lang ?? item?.lang);
@@ -74,7 +77,7 @@ const readLangsArray = (arr = [], mapFields = ["Heading"]) => {
       out[k][l] = item?.[f] ?? item?.[f.toLowerCase()] ?? "";
     }
   }
-  return out; // { heading: {az..}, subheading: {..}, text:{..} }
+  return out;
 };
 
 /* ------------------ DTO qurucuları (Langs[] obyektləri) ------------------ */
@@ -95,12 +98,9 @@ const toSectionDto = (section) => ({
   })),
 });
 
-/* IMPORTANT: Backend wrapper gözləyir, Group POST-da ayrıca, PUT-da isə yoxdur */
-
-
 const toBlogInnerDto = (item, group, blogs) => ({
   id: 0,
-  group: 1, // və ya əgər sənin "editBlog.group" stringdirsə, onu ədədi çevirmək lazımdır
+  group: 1,
   orderIndex: (blogs[group]?.length || 0),
   langs: LANGS.map((l) => ({
     lang: l,
@@ -109,10 +109,11 @@ const toBlogInnerDto = (item, group, blogs) => ({
   })),
 });
 
-
-
-
-const toDocInnerDto = (item) => ({
+/* Documents DTO (Group/OrderIndex body-də) */
+const toDocInnerDto = (item, group, orderIndex, id = null) => ({
+  Id: id,
+  Group: ({ D1: 1, "01": 1, D2: 2, "02": 2 }[(group || "").toUpperCase()] ?? 1),
+  OrderIndex: Number.isFinite(orderIndex) ? orderIndex : 1,
   Langs: LANGS.map((l) => ({
     Lang: l,
     Title: item.title[l] ?? "",
@@ -120,17 +121,13 @@ const toDocInnerDto = (item) => ({
   })),
 });
 
-/* Serverdən gələn payload-u təhlükəsiz oxu (flat, nested-obj və ya Langs[]) */
+/* Serverdən gələn payload oxuyucular */
 function readSectionPayload(p) {
   if (!p) return { heading: blankI18n(), subheading: blankI18n(), text: blankI18n() };
-
-  // 1) Langs[] forması
   if (Array.isArray(p.Langs || p.langs)) {
     const { heading, subheading, text } = readLangsArray(p.Langs || p.langs, ["Heading", "Subheading", "Text"]);
     return { heading, subheading, text };
   }
-
-  // 2) Nested obyekt: { Lang: { Heading:{Az..}, Subheading:{..}, Text:{..} } }
   const L = p.Lang || p.lang;
   if (L) {
     return {
@@ -139,8 +136,6 @@ function readSectionPayload(p) {
       text: readLang4(L.Text || L.text || {}),
     };
   }
-
-  // 3) Flat geriyə uyğunluq
   return {
     heading: { az: p.HeadingAz ?? "", en: p.HeadingEn ?? "", ru: p.HeadingRu ?? "", tr: p.HeadingTr ?? "" },
     subheading: { az: p.SubheadingAz ?? "", en: p.SubheadingEn ?? "", ru: p.SubheadingRu ?? "", tr: p.SubheadingTr ?? "" },
@@ -163,6 +158,7 @@ const readIntroPayload = (p) => {
   };
 };
 
+/* readCardLike: id, orderIndex, title/body */
 const readCardLike = (x) => {
   const pick = (obj, names) => {
     for (const n of names) {
@@ -171,8 +167,6 @@ const readCardLike = (x) => {
     }
     return undefined;
   };
-
-  // Langs[] gəlirsə
   if (Array.isArray(x?.Langs || x?.langs)) {
     const arr = x.Langs || x.langs;
     const title = blankI18n();
@@ -185,22 +179,24 @@ const readCardLike = (x) => {
       if (t != null) title[l] = t ?? "";
       if (b != null) body[l]  = b ?? "";
     }
-    return { id: x.Id ?? x.id, title, body };
+    return {
+      id: x.Id ?? x.id,
+      orderIndex: x.OrderIndex ?? x.orderIndex ?? null,
+      title, body
+    };
   }
-
-  // Nested Lang obyekti
   const L = x?.Lang || x?.lang;
   if (L) {
     return {
       id: x.Id ?? x.id,
+      orderIndex: x.OrderIndex ?? x.orderIndex ?? null,
       title: readLang4(L.Title || L.title || L.Heading || L.heading || {}),
       body:  readLang4(L.Body  || L.body  || L.Subheading || L.subheading || L.Description || L.description || L.Text || L.text || {}),
     };
   }
-
-  // Flat fallback
   return {
     id: x.Id ?? x.id,
+    orderIndex: x.OrderIndex ?? x.orderIndex ?? null,
     title: {
       az: x.TitleAz ?? x.HeadingAz ?? "",
       en: x.TitleEn ?? x.HeadingEn ?? "",
@@ -216,10 +212,59 @@ const readCardLike = (x) => {
   };
 };
 
-/* =================== Kiçik UI helper-lər =================== */
+/* =============== UI helpers =============== */
+const clampTxt = (txt, n = 180) => (!txt ? "" : (txt.length > n ? txt.slice(0, n) + "…" : txt));
+
+function CollapsibleText({ text, limit = 180 }) {
+  const [open, setOpen] = useState(false);
+  const showToggle = (text?.length || 0) > limit;
+  return (
+    <div className="space-y-1">
+      <p className="text-[12.5px] leading-5" style={{ color: BLUE }}>
+        {open ? text : clampTxt(text, limit)}
+      </p>
+      {showToggle && (
+        <button
+          type="button"
+          onClick={() => setOpen(v => !v)}
+          className="text-[12px] font-medium inline-flex items-center gap-1"
+          style={{ color: BLUE }}
+        >
+          {open ? "Daha az" : "Daha çox"} {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/* ---- 01/02/03 BADGE (Europe dizaynı) ---- */
+function NumberBadge({ value = "01" }) {
+  return (
+    <span
+      className="inline-flex items-center justify-center select-none"
+      style={{
+        width: 37, height: 37, borderRadius: 8,
+        background: "#FFFFFF", boxShadow: "1px 1px 2px 0px #26429930",
+      }}
+    >
+      <span
+        style={{
+          fontFamily: '"MadaniArabic-SemiBold", system-ui, -apple-system, Segoe UI, sans-serif',
+          fontWeight: 400, fontSize: 16.2, lineHeight: "120%", letterSpacing: "0.05em",
+          color: "#FFFFFF",
+          WebkitTextStroke: "0.85px #264299",
+          textShadow: "-0.5px 0 #264299, 0.5px 0 #264299, 0 -0.5px #264299, 0 0.5px #264299",
+        }}
+      >
+        {value}
+      </span>
+    </span>
+  );
+}
+
 const Input = ({ label, value, onChange, className = "", placeholder = "" }) => (
   <div className={`space-y-1 ${className}`}>
-    <div className="text-[#15407B]/70 text-sm">{label}</div>
+    {label && <div className="text-[#15407B]/70 text-sm">{label}</div>}
     <input
       value={value}
       onChange={(e) => onChange(e.target.value)}
@@ -229,14 +274,14 @@ const Input = ({ label, value, onChange, className = "", placeholder = "" }) => 
   </div>
 );
 
-const Textarea = ({ label, value, onChange, className = "", placeholder = "" }) => (
+const Textarea = ({ label, value, onChange, className = "", placeholder = "", rows = 4 }) => (
   <div className={`space-y-1 ${className}`}>
-    <div className="text-[#15407B]/70 text-sm">{label}</div>
+    {label && <div className="text-[#15407B]/70 text-sm">{label}</div>}
     <textarea
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
-      rows={4}
+      rows={rows}
       className="w-full rounded-xl bg-white border border-[#C5DBFE]/60 p-3 outline-none focus:ring-2 focus:ring-[#C5DBFE]/50"
     />
   </div>
@@ -276,59 +321,6 @@ function SaveBtn({ onClick, loading, children = "Yadda saxla" }) {
   );
 }
 
-/* =================== Blogcard qutusu =================== */
-function BlogCard({ item, lang, onEdit, onDelete }) {
-  return (
-    <div className="rounded-xl p-3 bg-[#EBF1FC] border border-white/0 hover:border-[#C5DBFE]/60 transition">
-      <div className="flex items-start justify-between gap-3">
-        <div className="font-medium text-[#15407B]">{item.title?.[lang] || "—"}</div>
-        <div className="flex items-center gap-2">
-          <button onClick={onEdit} className="h-8 w-8 grid place-items-center rounded-lg bg-white border border-[#C5DBFE]/60">
-            <Pencil className="w-4 h-4 text-[#15407B]" />
-          </button>
-          <button onClick={onDelete} className="h-8 w-8 grid place-items-center rounded-lg bg-white border border-[#C5DBFE]/60">
-            <Trash2 className="w-4 h-4 text-red-500" />
-          </button>
-        </div>
-      </div>
-      <div className="mt-2 text-sm text-[#15407B]/80 whitespace-pre-line">
-        {item.body?.[lang] || "—"}
-      </div>
-    </div>
-  );
-}
-
-/* =================== Sənəd (akordeon) =================== */
-function DocRow({ item, lang, onEdit, onDelete }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="rounded-xl overflow-hidden">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="w-full text-left px-4 h-12 flex items-center justify-between"
-        style={{
-          background:
-            "linear-gradient(0deg, #D9D9D9, #D9D9D9), linear-gradient(90deg, #C5DBFE 0%, #F1F3F7 100%)",
-        }}
-      >
-        <div className="font-medium text-[#15407B]">{item.title?.[lang] || "—"}</div>
-        <ChevronDown className={`w-4 h-4 text-[#15407B] transition ${open ? "rotate-180" : ""}`} />
-      </button>
-      {open && (
-        <div className="bg-white border border-t-0 border-[#C5DBFE] rounded-b-xl p-4">
-          <div className="text-[#15407B]/80 whitespace-pre-line">
-            {item.body?.[lang] || "—"}
-          </div>
-          <div className="mt-3 flex items-center gap-2">
-            <button onClick={onEdit} className="h-9 px-3 rounded-lg bg-[#15407B] text-white">Düzəlt</button>
-            <button onClick={onDelete} className="h-9 px-3 rounded-lg bg-red-500 text-white">Sil</button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 /* =================== Modal =================== */
 function Modal({ open, onClose, title, children, footer }) {
   if (!open) return null;
@@ -348,9 +340,91 @@ function Modal({ open, onClose, title, children, footer }) {
   );
 }
 
-/* =================================================================== */
-/* ============================ MAIN PAGE ============================ */
-/* =================================================================== */
+/* =================== Blog vitrin kartı (read-only + actions) =================== */
+function BlogViewCard({ it, lang, onEdit, onDelete }) {
+  return (
+    <div className="w-[344px] h-[290px]">
+      <div className="h-full rounded-[8px] p-3 border flex flex-col gap-2"
+           style={{ borderColor: CARD_BORDER, background: "white" }}>
+        <div className="flex items-center justify-between">
+          <div className="text-[12px] font-semibold" style={{ color: BLUE }}>
+            {`Blogcard #${it.orderIndex ?? "-"}`}
+          </div>
+          <div className="flex items-center gap-2">
+            <button className="p-1 rounded hover:bg-black/5" title="Düzəlt" onClick={onEdit}>
+              <Pencil size={18} />
+            </button>
+            <button className="p-1 rounded hover:bg-black/5" title="Sil" onClick={onDelete}>
+              <Trash2 size={18} className="text-red-500" />
+            </button>
+          </div>
+        </div>
+
+        {/* Başlıq sahəsi – 318×36, TITLE_BG */}
+        <div className="rounded-[4px] mb-[12px] w-[318px] h-[36px] px-[13px] py-[6px]"
+             style={{ background: TITLE_BG }}>
+          <div className="w-full h-full text-[13px] truncate" style={{ color: BLUE }}>
+            {it.title?.[lang] || "—"}
+          </div>
+        </div>
+
+        {/* Mətn – collapsible */}
+        <div className="rounded-[4px] w-[318px] flex-1 px-[2px]">
+          <CollapsibleText text={it.body?.[lang] || ""} limit={180} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* =================== Doc item görüntüsü (read-only) =================== */
+function DocItemView({ index, item, lang, onEdit, onDelete }) {
+  return (
+    <div className="w-[1073px]">
+      <div className="flex items-center">
+        <NumberBadge value={String(index).padStart(2, "0")} />
+        <div
+          className="ml-3 h-[38px] w-[241px] rounded-tr-[8px] rounded-br-[8px] px-[11px] py-[2px] flex items-center overflow-hidden"
+          style={{ background: "linear-gradient(90deg, #C5DBFE 0%, #F1F3F7 100%)" }}
+        >
+          <div className="w-full h-[34px] text-[14px] truncate" style={{ color: BLUE }}>
+            {item.title?.[lang] || "—"}
+          </div>
+        </div>
+
+        <div className="ml-auto flex items-center gap-2 pr-2">
+          <button
+            onClick={onEdit}
+            className="px-2 py-1 rounded bg-white hover:bg-black/5 border"
+            style={{ borderColor: CARD_BORDER }}
+            title="Düzəlt"
+          >
+            <Pencil size={16} />
+          </button>
+          <button
+            onClick={onDelete}
+            className="px-2 py-1 rounded bg-white hover:bg-black/5 border"
+            style={{ borderColor: CARD_BORDER }}
+            title="Sil"
+          >
+            <Trash2 size={16} className="text-red-500" />
+          </button>
+        </div>
+      </div>
+
+      <div
+        className="mt-2 h-[59px] w-[1073px] rounded-[8px] border px-3 py-2"
+        style={{ borderColor: CARD_BORDER, background: GLASS, color: BLUE }}
+      >
+        <div className="h-[34px] w-full text-[14px] overflow-hidden text-ellipsis">
+          {item.body?.[lang] || "—"}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* =================== MAIN PAGE =================== */
 export default function AdminStudyTurkey() {
   const [lang, setLang] = useState("az");
 
@@ -371,17 +445,18 @@ export default function AdminStudyTurkey() {
 
   /* ---------- Documents D1..D2 ---------- */
   const [docs, setDocs] = useState({ D1: [], D2: [] });
-  const [editDoc, setEditDoc] = useState({ open: false, group: "D1", id: null, data: { title: blankI18n(), body: blankI18n() } });
+  const [editDoc, setEditDoc] = useState({ open: false, group: "D1", id: null, data: { title: blankI18n(), body: blankI18n() }, orderIndex: 1 });
   const [savingDoc, setSavingDoc] = useState(false);
+
+  /* ---------- Carousel offsetləri (G1..G4) ---------- */
+  const [offsets, setOffsets] = useState({ G1: 0, G2: 0, G3: 0, G4: 0 });
 
   /* ================== LOAD ================== */
   useEffect(() => {
     (async () => {
-      // Intro (Langs[] / nested / flat)
       const introPayload = await http("/admin/study-tr/intro");
       setIntro(readIntroPayload(introPayload));
 
-      // Sections
       const [p1, p2, p3] = await Promise.all([
         http("/admin/study-tr/sections/01"),
         http("/admin/study-tr/sections/02"),
@@ -391,13 +466,11 @@ export default function AdminStudyTurkey() {
       setS02(readSectionPayload(p2));
       setS03(readSectionPayload(p3));
 
-      // Blogcards
       await Promise.all(["G1", "G2", "G3", "G4"].map(async (g) => {
         const list = await http(`/admin/study-tr/blogcards?group=${g}`);
         setBlogs((prev) => ({ ...prev, [g]: list.map(readCardLike) }));
       }));
 
-      // Documents
       await Promise.all(["D1", "D2"].map(async (g) => {
         const list = await http(`/admin/study-tr/documents?group=${g}`);
         setDocs((prev) => ({ ...prev, [g]: list.map(readCardLike) }));
@@ -424,7 +497,7 @@ export default function AdminStudyTurkey() {
     } finally { setSavingS((s) => ({ ...s, [`s${code}`]: false })); }
   }
 
-  /* Blog operations */
+  /* Blog operations (modal əsasında) */
   function openCreateBlog(group) {
     setEditBlog({ open: true, group, id: null, data: { title: blankI18n(), body: blankI18n() } });
   }
@@ -432,77 +505,68 @@ export default function AdminStudyTurkey() {
     setEditBlog({ open: true, group, id: item.id, data: { title: { ...item.title }, body: { ...item.body } } });
   }
   async function submitBlog() {
-  try {
-    setSavingBlog(true);
-
-    const dto = {
-  ...toBlogInnerDto(editBlog.data, editBlog.group, blogs),
-  group: blogGroupToNumber(editBlog.group),
-};
-
-    if (editBlog.id) {
-      await http(`/admin/study-tr/blogcards/${editBlog.id}`, {
-        method: "PUT",
-        body: JSON.stringify(dto),
-      });
-    } else {
-      const r = await http(`/admin/study-tr/blogcards`, {
-        method: "POST",
-        body: JSON.stringify(dto),
-      });
-      editBlog.id = r?.id || r?.Id || null;
+    try {
+      setSavingBlog(true);
+      const dto = {
+        ...toBlogInnerDto(editBlog.data, editBlog.group, blogs),
+        group: blogGroupToNumber(editBlog.group),
+      };
+      if (editBlog.id) {
+        await http(`/admin/study-tr/blogcards/${editBlog.id}`, { method: "PUT", body: JSON.stringify(dto) });
+      } else {
+        const r = await http(`/admin/study-tr/blogcards`, { method: "POST", body: JSON.stringify(dto) });
+        editBlog.id = r?.id || r?.Id || null;
+      }
+      const fresh = await http(`/admin/study-tr/blogcards?group=${editBlog.group}`);
+      setBlogs((prev) => ({ ...prev, [editBlog.group]: fresh.map(readCardLike) }));
+      setEditBlog((e) => ({ ...e, open: false }));
+    } finally {
+      setSavingBlog(false);
     }
-
-    const fresh = await http(`/admin/study-tr/blogcards?group=${editBlog.group}`);
-    setBlogs((prev) => ({ ...prev, [editBlog.group]: fresh.map(readCardLike) }));
-    setEditBlog((e) => ({ ...e, open: false }));
-  } finally {
-    setSavingBlog(false);
   }
-}
-
-
   async function deleteBlog(group, id) {
     if (!confirm("Silmək istəyirsiniz?")) return;
     await http(`/admin/study-tr/blogcards/${id}`, { method: "DELETE" });
     setBlogs((prev) => ({ ...prev, [group]: prev[group].filter((x) => x.id !== id) }));
   }
 
-  /* Document operations */
+  /* Document operations (modal əsasında, API dəyişmədən) */
   function openCreateDoc(group) {
-    setEditDoc({ open: true, group, id: null, data: { title: blankI18n(), body: blankI18n() } });
+    setEditDoc({
+      open: true,
+      group,
+      id: null,
+      data: { title: blankI18n(), body: blankI18n() },
+      orderIndex: (docs[group]?.length ?? 0) + 1,
+    });
   }
   function openEditDoc(group, item) {
-    setEditDoc({ open: true, group, id: item.id, data: { title: { ...item.title }, body: { ...item.body } } });
+    setEditDoc({
+      open: true,
+      group,
+      id: item.id,
+      data: { title: { ...item.title }, body: { ...item.body } },
+      orderIndex: item.orderIndex ?? 1,
+    });
   }
-  /* -------------- DOC ops -------------- */
-async function submitDoc() {
-  try {
-    setSavingDoc(true);
-    const dto = toDocInnerDto(editDoc.data);
-
-    if (editDoc.id) {
-      // UPDATE -> yalnız body = dto
-      await http(`/admin/study-tr/documents/${editDoc.id}`, {
-        method: "PUT",
-        body: JSON.stringify(dto),
-      });
-    } else {
-      // CREATE -> group query + body = dto
-      const group = docGroupToStr(editDoc.group);
-      await http(`/admin/study-tr/documents?group=${encodeURIComponent(group)}`, {
-        method: "POST",
-        body: JSON.stringify(dto),
-      });
+  async function submitDoc() {
+    try {
+      setSavingDoc(true);
+      const orderIndex =
+        editDoc.id != null ? (editDoc.orderIndex ?? 1) : (docs[editDoc.group]?.length ?? 0) + 1;
+      const dto = toDocInnerDto(editDoc.data, editDoc.group, orderIndex, editDoc.id ?? null);
+      if (editDoc.id) {
+        await http(`/admin/study-tr/documents/${editDoc.id}`, { method: "PUT", body: JSON.stringify(dto) });
+      } else {
+        await http(`/admin/study-tr/documents`, { method: "POST", body: JSON.stringify(dto) });
+      }
+      const fresh = await http(`/admin/study-tr/documents?group=${editDoc.group}`);
+      setDocs((prev) => ({ ...prev, [editDoc.group]: fresh.map(readCardLike) }));
+      setEditDoc((e) => ({ ...e, open: false }));
+    } finally {
+      setSavingDoc(false);
     }
-
-    const fresh = await http(`/admin/study-tr/documents?group=${editDoc.group}`);
-    setDocs((prev) => ({ ...prev, [editDoc.group]: fresh.map(readCardLike) }));
-    setEditDoc((e) => ({ ...e, open: false }));
-  } finally {
-    setSavingDoc(false);
   }
-}
   async function deleteDoc(group, id) {
     if (!confirm("Silmək istəyirsiniz?")) return;
     await http(`/admin/study-tr/documents/${id}`, { method: "DELETE" });
@@ -511,115 +575,320 @@ async function submitDoc() {
 
   /* =================== UI =================== */
   return (
-    <div className="p-6 bg-[#F9FAFC] min-h-screen">
-      <div className="text-[#15407B] text-xl font-semibold mb-4">Xaricdə təhsil &gt; Türkiyədə təhsil</div>
+    <div className="p-6 bg-[#F9FAFC] min-h-screen space-y-6">
+      {/* Breadcrumb + LangTabs */}
+      <div className="flex items-center justify-between">
+        <div className="text-[18px] font-semibold" style={{ color: BLUE }}>
+          Xaricdə təhsil <span className="opacity-60"> &gt; </span> Türkiyədə təhsil
+        </div>
+        <LangTabs lang={lang} setLang={setLang} />
+      </div>
 
-      {/* INTRO */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-4 items-start">
-        <div
-          className="rounded-xl p-4 border"
-          style={{
-            background:
-              "linear-gradient(293.63deg, rgba(255, 255, 255, 0.6) 29.14%, rgba(197, 219, 254, 0.6) 177.99%)",
-            borderColor: "#C5DBFE",
-          }}
-        >
-          <div className="flex items-center justify-between gap-3 py-2">
-            <LangTabs lang={lang} setLang={setLang} />
-            <SaveBtn onClick={saveIntro} loading={savingIntro} />
-          </div>
-          <div className="grid grid-cols-1 gap-3">
+      {/* Intro + Flag (Europe layout) */}
+      <div className="grid w-[1055px] h-[368px] grid-cols-[638px_399px] gap-[18px] items-start">
+        {/* Sol panel */}
+        <div className="h-[368px] rounded-[8px] p-4 border flex flex-col gap-3"
+             style={{ background: GLASS, borderColor: CARD_BORDER }}>
+          <div className="space-y-2">
+            <div className="text-sm font-medium" style={{ color: BLUE }}>Heading</div>
             <Input
-              label="Heading"
+              label=""
               value={intro.heading[lang]}
               onChange={(v) => setIntro((p) => ({ ...p, heading: { ...p.heading, [lang]: v } }))}
-              placeholder="ATTESTATLA TƏHSİL ..."
+              placeholder="Başlıq"
             />
+          </div>
+          <div className="space-y-2">
+            <div className="text-sm font-medium" style={{ color: BLUE }}>Subheading</div>
             <Input
-              label="Subheading"
+              label=""
               value={intro.subheading[lang]}
               onChange={(v) => setIntro((p) => ({ ...p, subheading: { ...p.subheading, [lang]: v } }))}
-              placeholder="Harada oxumaq istəsən, biz səninləyik"
+              placeholder="Alt başlıq"
             />
+          </div>
+          <div>
+            <button
+              onClick={saveIntro}
+              className="inline-flex items-center mt-6 gap-2 px-4 h-9 rounded bg-[#FDC800] hover:brightness-95"
+              disabled={savingIntro}
+            >
+              {savingIntro ? <Loader2 className="animate-spin" size={16} /> : <Save size={16}/>} Yadda saxla
+            </button>
           </div>
         </div>
 
-        {/* Flag */}
-        <div className="rounded-xl border border[#C5DBFE] bg-white overflow-hidden grid place-items-center h-[220px]">
-          <img src={TrFlag} alt="TR" className="w-full h-full object-cover" />
+        {/* Sağ: bayraq */}
+        <div className="w-[399px] h-[232px] rounded-[8px] border overflow-hidden grid place-items-center"
+             style={{ background: GLASS, borderColor: CARD_BORDER }}>
+          <img src={TrFlag} alt="TR" className="w-full h-full object-contain" />
         </div>
       </div>
 
-      {/* BLOGS G1 */}
-      <GroupBlogs
-        title="Blogcards · G1"
-        group="G1"
-        lang={lang}
-        items={blogs.G1}
-        onAdd={() => openCreateBlog("G1")}
-        onEdit={(it) => openEditBlog("G1", it)}
-        onDelete={(id) => deleteBlog("G1", id)}
-      />
+      {/* ===== BLOGS G1..G4 – Europe tip vitrin (2 kart görünür) ===== */}
+      {["G1","G2","G3","G4"].map((groupKey) => {
+        const list = blogs[groupKey] || [];
+        const offset = offsets[groupKey] || 0;
+        const maxOffset = Math.max(0, (list.length || 0) - 2);
+        const pageItems = list.slice(offset, offset + 2);
+        return (
+          <div key={groupKey} className="space-y-2">
+            <div className="text-[#15407B] font-semibold">{`Blogcards · ${groupKey}`}</div>
 
-      {/* SECTION 01 + D1 */}
-      <SectionBlock code="01" lang={lang} data={s01} setData={setS01} onSave={() => saveSection("01")} saving={savingS.s01} />
-      <DocsBlock
-        title="Sənədlər · D1"
-        group="D1"
-        lang={lang}
-        items={docs.D1}
-        onAdd={() => openCreateDoc("D1")}
-        onEdit={(it) => openEditDoc("D1", it)}
-        onDelete={(id) => deleteDoc("D1", id)}
-      />
+            <div className="relative w-[1053px] h-[290px]">
+              {/* Sol ox */}
+              <button
+                type="button"
+                onClick={() => setOffsets(o => ({ ...o, [groupKey]: Math.max(0, offset - 1) }))}
+                disabled={offset === 0}
+                className="absolute left-[-36px] top-1/2 -translate-y-1/2 w-8 h-8 grid place-items-center rounded-full bg-white border disabled:opacity-40"
+                style={{ borderColor: CARD_BORDER }}
+                title="Geri"
+              >
+                <ChevronLeft size={18} />
+              </button>
 
-      {/* BLOGS G2 */}
-      <GroupBlogs
-        title="Blogcards · G2"
-        group="G2"
-        lang={lang}
-        items={blogs.G2}
-        onAdd={() => openCreateBlog("G2")}
-        onEdit={(it) => openEditBlog("G2", it)}
-        onDelete={(id) => deleteBlog("G2", id)}
-      />
+              {/* 3-lük vitrin */}
+              <div className="grid grid-cols-[344px_344px_344px] gap-[10px] w-[1053px] h-[290px]">
+                {/* Əlavə et kafelisi */}
+                <button
+                  type="button"
+                  onClick={() => openCreateBlog(groupKey)}
+                  className="w-[344px] h-[290px] rounded-[8px] grid place-items-center text-sm border border-dashed"
+                  style={{
+                    paddingTop: 102, paddingRight: 30, paddingBottom: 102, paddingLeft: 30,
+                    borderColor: CARD_BORDER, color: BLUE
+                  }}
+                  title="Blogcard əlavə et"
+                >
+                  Blogcard əlavə et
+                  <Plus className="mt-2" />
+                </button>
 
-      {/* SECTION 02 */}
-      <SectionBlock code="02" lang={lang} data={s02} setData={setS02} onSave={() => saveSection("02")} saving={savingS.s02} />
+                {/* Görünən 2 kart */}
+                {pageItems.map((it) => (
+                  <BlogViewCard
+                    key={it.id}
+                    it={it}
+                    lang={lang}
+                    onEdit={() => openEditBlog(groupKey, it)}
+                    onDelete={() => deleteBlog(groupKey, it.id)}
+                  />
+                ))}
+              </div>
 
-      {/* BLOGS G3 */}
-      <GroupBlogs
-        title="Blogcards · G3"
-        group="G3"
-        lang={lang}
-        items={blogs.G3}
-        onAdd={() => openCreateBlog("G3")}
-        onEdit={(it) => openEditBlog("G3", it)}
-        onDelete={(id) => deleteBlog("G3", id)}
-      />
+              {/* Sağ ox */}
+              <button
+                type="button"
+                onClick={() => setOffsets(o => ({ ...o, [groupKey]: Math.min(maxOffset, offset + 1) }))}
+                disabled={offset >= maxOffset}
+                className="absolute right-[-36px] top-1/2 -translate-y-1/2 w-8 h-8 grid place-items-center rounded-full bg-white border disabled:opacity-40"
+                style={{ borderColor: CARD_BORDER }}
+                title="İrəli"
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          </div>
+        );
+      })}
 
-      {/* SECTION 03 */}
-      <SectionBlock code="03" lang={lang} data={s03} setData={setS03} onSave={() => saveSection("03")} saving={savingS.s03} />
+      {/* Separator */}
+      <div className="w-[1055px] h-0 border-t"
+           style={{ borderColor: '#26429959' }} />
 
-      {/* BLOGS G4 */}
-      <GroupBlogs
-        title="Blogcards · G4"
-        group="G4"
-        lang={lang}
-        items={blogs.G4}
-        onAdd={() => openCreateBlog("G4")}
-        onEdit={(it) => openEditBlog("G4", it)}
-        onDelete={(id) => deleteBlog("G4", id)}
-      />
+      {/* ===== SECTION 01 (Europe layout) + D1 ===== */}
+      <div className="relative w-[1070px] rounded-[8px] p-4 border"
+           style={{ background: GLASS, borderColor: CARD_BORDER }}>
+        <div className="absolute -top-0 left-0">
+          <NumberBadge value="01" />
+        </div>
 
-      {/* ===== Modals ===== */}
+        <div className="grid grid-cols-[365px_1fr] gap-6 items-start h-full mt-5">
+          {/* Sol: Heading/Subheading */}
+          <div className="h-auto">
+            <div className="text-sm font-semibold mb-2" style={{ color: '#025191BF' }}>Heading</div>
+            <Input
+              label=""
+              value={s01.heading[lang]}
+              onChange={(v)=>{ setS01((p)=>({ ...p, heading: { ...p.heading, [lang]: v } })); }}
+              placeholder="Heading"
+            />
+            <div className="text-sm font-semibold mt-4 mb-2" style={{ color: '#025191BF' }}>Subheading</div>
+            <Input
+              label=""
+              value={s01.subheading[lang]}
+              onChange={(v)=>{ setS01((p)=>({ ...p, subheading: { ...p.subheading, [lang]: v } })); }}
+              placeholder="Subheading"
+            />
+          </div>
+
+          {/* Sağ: Text */}
+          <div className="h-auto">
+            <div className="text-sm font-semibold mb-2" style={{ color: '#025191BF' }}>Text</div>
+            <Textarea
+              label=""
+              rows={6}
+              value={s01.text[lang]}
+              onChange={(v)=>{ setS01((p)=>({ ...p, text: { ...p.text, [lang]: v } })); }}
+              placeholder="Text"
+            />
+          </div>
+        </div>
+
+        <div className="mt-3 flex justify-end">
+          <button
+            onClick={() => saveSection("01")}
+            className="inline-flex items-center gap-2 px-4 h-9 rounded bg-[#FDC800] hover:brightness-95"
+            disabled={savingS.s01}
+          >
+            {savingS.s01 ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />} Yadda saxla
+          </button>
+        </div>
+      </div>
+
+      {/* D1 sənədləri – Europe görünüşü, modal ilə edit */}
+      <div className="space-y-3">
+        <div className="w-[1073px] flex justify-end">
+          <button
+            className="inline-flex items-center mr-10 gap-2 px-4 h-9 rounded bg-[#FDC800] hover:brightness-95"
+            onClick={() => openCreateDoc("D1")}
+          >
+            Əlavə et <Plus size={16} />
+          </button>
+        </div>
+
+        {(docs.D1 || []).map((it, idx) => (
+          <DocItemView
+            key={it.id}
+            index={idx + 1}
+            item={it}
+            lang={lang}
+            onEdit={() => openEditDoc("D1", it)}
+            onDelete={() => deleteDoc("D1", it.id)}
+          />
+        ))}
+      </div>
+
+      {/* Separator */}
+      <div className="w-[1055px] h-0 border-t"
+           style={{ borderColor: '#26429959' }} />
+
+      {/* ===== SECTION 02 (Europe layout) + D2 ===== */}
+      <div className="w-[1061px] rounded-[8px] p-4 space-y-3 border"
+           style={{ background: GLASS, borderColor: CARD_BORDER }}>
+        <div className="flex items-center gap-2">
+          <NumberBadge value="02" />
+          <div className="text-sm font-semibold" style={{ color: BLUE }}>Heading</div>
+        </div>
+        <Input
+          label=""
+          value={s02.heading[lang]}
+          onChange={(v)=>{ setS02((p)=>({ ...p, heading: { ...p.heading, [lang]: v } })); }}
+          placeholder="Heading"
+        />
+        <div className="text-sm font-semibold" style={{ color: BLUE }}>Subheading</div>
+        <Input
+          label=""
+          value={s02.subheading[lang]}
+          onChange={(v)=>{ setS02((p)=>({ ...p, subheading: { ...p.subheading, [lang]: v } })); }}
+          placeholder="Subheading"
+        />
+        <div className="flex justify-end">
+          <button onClick={() => saveSection("02")}
+                  className="inline-flex items-center gap-2 px-4 h-9 rounded bg-[#FDC800] hover:brightness-95"
+                  disabled={savingS.s02}>
+            {savingS.s02 ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />} Yadda saxla
+          </button>
+        </div>
+      </div>
+
+      {/* D2 sənədləri – Europe görünüşü, modal ilə edit */}
+      <div className="space-y-3">
+        <div className="w-[1073px] flex justify-end">
+          <button
+            className="inline-flex items-center mr-10 gap-2 px-4 h-9 rounded bg-[#FDC800] hover:brightness-95"
+            onClick={() => openCreateDoc("D2")}
+          >
+            Əlavə et <Plus size={16} />
+          </button>
+        </div>
+
+        {(docs.D2 || []).map((it, idx) => (
+          <DocItemView
+            key={it.id}
+            index={idx + 1}
+            item={it}
+            lang={lang}
+            onEdit={() => openEditDoc("D2", it)}
+            onDelete={() => deleteDoc("D2", it.id)}
+          />
+        ))}
+      </div>
+
+      {/* Separator */}
+      <div className="w-[1055px] h-0 border-t"
+           style={{ borderColor: '#26429959' }} />
+
+      {/* ===== SECTION 03 (Europe üslubunda) ===== */}
+      <div className="relative w-[1070px] rounded-[8px] p-4 border"
+           style={{ background: GLASS, borderColor: CARD_BORDER }}>
+        <div className="absolute -top-0 left-0">
+          <NumberBadge value="03" />
+        </div>
+
+        <div className="grid grid-cols-[365px_1fr] gap-6 items-start h-full mt-5">
+          {/* Sol: Heading/Subheading */}
+          <div className="h-auto">
+            <div className="text-sm font-semibold mb-2" style={{ color: '#025191BF' }}>Heading</div>
+            <Input
+              label=""
+              value={s03.heading[lang]}
+              onChange={(v)=>{ setS03((p)=>({ ...p, heading: { ...p.heading, [lang]: v } })); }}
+              placeholder="Heading"
+            />
+            <div className="text-sm font-semibold mt-4 mb-2" style={{ color: '#025191BF' }}>Subheading</div>
+            <Input
+              label=""
+              value={s03.subheading[lang]}
+              onChange={(v)=>{ setS03((p)=>({ ...p, subheading: { ...p.subheading, [lang]: v } })); }}
+              placeholder="Subheading"
+            />
+          </div>
+
+          {/* Sağ: Text */}
+          <div className="h-auto">
+            <div className="text-sm font-semibold mb-2" style={{ color: '#025191BF' }}>Text</div>
+            <Textarea
+              label=""
+              rows={6}
+              value={s03.text[lang]}
+              onChange={(v)=>{ setS03((p)=>({ ...p, text: { ...p.text, [lang]: v } })); }}
+              placeholder="Text"
+            />
+          </div>
+        </div>
+
+        <div className="mt-3 flex justify-end">
+          <button
+            onClick={() => saveSection("03")}
+            className="inline-flex items-center gap-2 px-4 h-9 rounded bg-[#FDC800] hover:brightness-95"
+            disabled={savingS.s03}
+          >
+            {savingS.s03 ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />} Yadda saxla
+          </button>
+        </div>
+      </div>
+
+      {/* ===== Modals (blog/doc) – API funksionallığı əvvəlki kimi ===== */}
       <Modal
         open={editBlog.open}
         onClose={() => setEditBlog((m) => ({ ...m, open: false }))}
         title={editBlog.id ? "Blogcard — düzəliş" : "Blogcard — əlavə et"}
         footer={
           <div className="flex items-center justify-end gap-2">
-            <button onClick={() => setEditBlog((m) => ({ ...m, open: false }))} className="h-10 px-4 rounded-xl border border-[#C5DBFE] bg-white">Bağla</button>
+            <button onClick={() => setEditBlog((m) => ({ ...m, open: false }))}
+                    className="h-10 px-4 rounded-xl border border-[#C5DBFE] bg-white">Bağla</button>
             <SaveBtn onClick={submitBlog} loading={savingBlog}>Yadda saxla</SaveBtn>
           </div>
         }
@@ -639,7 +908,8 @@ async function submitDoc() {
         title={editDoc.id ? "Sənəd — düzəliş" : "Sənəd — əlavə et"}
         footer={
           <div className="flex items-center justify-end gap-2">
-            <button onClick={() => setEditDoc((m) => ({ ...m, open: false }))} className="h-10 px-4 rounded-xl border border-[#C5DBFE] bg-white">Bağla</button>
+            <button onClick={() => setEditDoc((m) => ({ ...m, open: false }))}
+                    className="h-10 px-4 rounded-xl border border-[#C5DBFE] bg-white">Bağla</button>
             <SaveBtn onClick={submitDoc} loading={savingDoc}>Yadda saxla</SaveBtn>
           </div>
         }
@@ -652,72 +922,6 @@ async function submitDoc() {
                     onChange={(v) => setEditDoc((m) => ({ ...m, data: { ...m.data, body: { ...m.data.body, [lang]: v } } }))} />
         </div>
       </Modal>
-    </div>
-  );
-}
-
-/* =================== Aux Blocks =================== */
-function GroupBlogs({ title, group, lang, items, onAdd, onEdit, onDelete }) {
-  return (
-    <div className="mt-6">
-      <div className="text-[#15407B] font-semibold mb-2">{title}</div>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        {/* Add tile */}
-        <button
-          onClick={onAdd}
-          className="rounded-xl border-2 border-dashed border-[#C5DBFE] bg-white min-h-[140px] grid place-items-center hover:bg-[#F5F7FF]"
-        >
-          <div className="text-[#15407B]/70 flex items-center gap-2">
-            <Plus className="w-4 h-4" /> Blogcard əlavə et
-          </div>
-        </button>
-        {items.map((it) => (
-          <BlogCard key={it.id} item={it} lang={lang} onEdit={() => onEdit(it)} onDelete={() => onDelete(it.id)} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function SectionBlock({ code, lang, data, setData, onSave, saving }) {
-  return (
-    <div className="mt-6 rounded-xl p-4 border"
-      style={{
-        background:
-          "linear-gradient(293.63deg, rgba(255, 255, 255, 0.6) 29.14%, rgba(197, 219, 254, 0.6) 177.99%)",
-        borderColor: "#C5DBFE",
-      }}
-    >
-      <div className="flex items-center justify-between">
-        <div className="text-[#15407B] font-semibold">0{code} · Bölmə</div>
-        <SaveBtn onClick={onSave} loading={saving} />
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_1fr] gap-3 mt-3">
-        <Input label="Heading" value={data.heading[lang]} onChange={(v) => setData((p) => ({ ...p, heading: { ...p.heading, [lang]: v } }))} />
-        <Input label="Subheading" value={data.subheading[lang]} onChange={(v) => setData((p) => ({ ...p, subheading: { ...p.subheading, [lang]: v } }))} />
-        <Textarea className="lg:col-span-2" label="Text" value={data.text[lang]} onChange={(v) => setData((p) => ({ ...p, text: { ...p.text, [lang]: v } }))} />
-      </div>
-    </div>
-  );
-}
-
-function DocsBlock({ title, group, lang, items, onAdd, onEdit, onDelete }) {
-  return (
-    <div className="mt-4">
-      <div className="flex items-center justify-between mb-2">
-        <div className="text-[#15407B] font-semibold">{title}</div>
-        <button
-          onClick={onAdd}
-          className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-[#F5C400] text-[#15407B] hover:opacity-90"
-        >
-          Əlavə et <ChevronRight className="w-4 h-4" />
-        </button>
-      </div>
-      <div className="space-y-3">
-        {items.map((it) => (
-          <DocRow key={it.id} item={it} lang={lang} onEdit={() => onEdit(it)} onDelete={() => onDelete(it.id)} />
-        ))}
-      </div>
     </div>
   );
 }

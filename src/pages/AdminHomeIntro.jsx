@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Plus, Save, Trash2, ChevronLeft, ChevronRight, Upload, Trash, User, Globe2 } from "lucide-react";
 
-/* ================= API HELPERS ================= */
-// Swagger-ın portu (7197) üçün https fallback
 function normalizeBase(raw) {
   const FALLBACK = "https://localhost:7197";
   if (!raw) return FALLBACK;
@@ -56,7 +54,6 @@ const createGallery = (p) =>
 const updateGallery = (id, p) =>
   apiJson(`${galleryBase}/${id}`, { method: "PUT", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify(p) });
 
-// Upload (hər fayla ayrıca POST)
 async function uploadGalleryImages(galleryId, files) {
   const out = [];
   for (const f of files) {
@@ -77,20 +74,19 @@ async function deleteGalleryImage(imageId) {
   if (!r.ok) throw new Error("Şəkil silinmədi");
 }
 
-/* ================= UI HELPERS ================= */
 const SUPPORTED_LANGS = ["az", "en", "ru", "tr"];
 const makeLang = (lang) => ({ lang, heading: "", subheading: "", text: "" });
 const makeIntro = (i) => ({ id: null, orderIndex: i, langs: SUPPORTED_LANGS.map(makeLang) });
 const makeGallery = (i) => ({ id: null, orderIndex: i, langs: SUPPORTED_LANGS.map((l) => ({ lang: l, heading: "", subheading: "" })), images: [] });
 
-// Inputs
 const Input = (p) => (
   <input
     {...p}
     className={[
-      "h-14 w-full rounded-2xl bg-white",
-      "border border-[#5AA3FF] px-4 outline-none",
-      "focus:ring-2 focus:ring-[#5AA3FF]/40",
+      "h-12 w-full rounded-xl bg-white",                 
+      "border border-[#5AA3FF] px-3 outline-none",       
+      "focus:ring-2 focus:ring-[#5AA3FF]/30",
+      "text-[14px]",
       p.className || ""
     ].join(" ")}
   />
@@ -99,15 +95,15 @@ const Textarea = (p) => (
   <textarea
     {...p}
     className={[
-      "min-h-[140px] w-full rounded-2xl bg-white",
-      "border border-[#5AA3FF] px-4 py-3 outline-none",
-      "focus:ring-2 focus:ring-[#5AA3FF]/40",
+      "min-h-[120px] w-full rounded-xl bg-white",        
+      "border border-[#5AA3FF] px-3 py-2 outline-none",  
+      "focus:ring-2 focus:ring-[#5AA3FF]/30",
+      "text-[14px]",
       p.className || ""
     ].join(" ")}
   />
 );
 
-/* ---- 01/02 BADGE: 37x37 kvadrat, kölgə; rəqəm ağ fill + #264299 kontur ---- */
 function NumberBadge({ value = "01" }) {
   return (
     <span
@@ -138,7 +134,6 @@ function NumberBadge({ value = "01" }) {
   );
 }
 
-/* ---- BG-siz, xətsiz LABEL: sadəcə mavi mətn ---- */
 function FieldLabel({ children }) {
   return (
     <div
@@ -147,7 +142,7 @@ function FieldLabel({ children }) {
         color: "#025191",
         fontFamily: '"MadaniArabic-Medium", system-ui, -apple-system, Segoe UI, sans-serif',
         fontWeight: 400,
-        fontSize: 18,
+        fontSize: 16,              
         lineHeight: "120%",
         letterSpacing: 0
       }}
@@ -157,25 +152,21 @@ function FieldLabel({ children }) {
   );
 }
 
-/* ================= COMPONENT ================= */
 export default function AdminHomeIntro() {
-  // Intro
   const [intros, setIntros] = useState([]);
   const [loadingIntro, setLoadingIntro] = useState(true);
 
-  // Gallery
   const [galleries, setGalleries] = useState([]);
   const [loadingGal, setLoadingGal] = useState(true);
 
-  // Common
   const [currentLang, setCurrentLang] = useState("az");
+  const [langOpen, setLangOpen] = useState(false);          
   const [selectedIntro, setSelectedIntro] = useState(0);
   const [pageIntro, setPageIntro] = useState(0);
   const pageSize = 3;
   const [selectedGal, setSelectedGal] = useState(0);
   const [err, setErr] = useState("");
 
-  /* ---- Load ---- */
   useEffect(() => {
     (async () => {
       setLoadingIntro(true);
@@ -231,7 +222,6 @@ export default function AdminHomeIntro() {
 
   useEffect(() => setPageIntro(0), [currentLang]);
 
-  /* ---- Derived ---- */
   const pageCountIntro = Math.max(1, Math.ceil(intros.length / pageSize));
   const pageStartIntro = pageIntro * pageSize;
   const visibleIntros = intros.slice(pageStartIntro, pageStartIntro + pageSize);
@@ -242,7 +232,6 @@ export default function AdminHomeIntro() {
   const currentGallery = galleries[selectedGal] ?? makeGallery(selectedGal);
   const galLang = currentGallery.langs.find((l) => l.lang === currentLang) || { lang: currentLang, heading: "", subheading: "" };
 
-  /* ---- Update helpers ---- */
   function updateIntroField(field, value) {
     setIntros((prev) => {
       const arr = [...prev];
@@ -266,7 +255,6 @@ export default function AdminHomeIntro() {
     });
   }
 
-  /* ---- Actions ---- */
   function addIntro() {
     const copy = [...intros, makeIntro(intros.length)];
     setIntros(copy);
@@ -333,7 +321,6 @@ export default function AdminHomeIntro() {
     }
   }
 
-  /* ---- Uploads ---- */
   const fileInputRef = useRef(null);
   const openFile = () => fileInputRef.current?.click();
 
@@ -379,7 +366,6 @@ export default function AdminHomeIntro() {
     }
   }
 
-  /* ---- Styles ---- */
   const sectionGradient = {
     background:
       "linear-gradient(293.63deg, rgba(255, 255, 255, 0.6) 29.14%, rgba(197, 219, 254, 0.6) 177.99%)",
@@ -387,7 +373,6 @@ export default function AdminHomeIntro() {
 
   return (
     <div className="space-y-8">
-      {/* Topbar: Başlıq + dil + user */}
       <div className="flex items-center justify-between">
         <h1
           className="text-[28px] md:text-[32px] font-semibold"
@@ -395,28 +380,42 @@ export default function AdminHomeIntro() {
         >
           Ana səhifə
         </h1>
-        <div className="flex items-center gap-2">
-          {/* Dil seçimi – xırdalanmış */}
-          <div className="flex items-center gap-1 rounded-lg bg-white/90 border border-[#264299]/20 px-2 py-1">
-            <Globe2 className="w-4 h-4 text-[#264299]" />
-            <select
-              value={currentLang}
-              onChange={(e) => setCurrentLang(e.target.value)}
-              className="h-7 bg-transparent outline-none text-[#264299] text-sm"
-              style={{ fontFamily: '"MadaniArabic-SemiBold", system-ui, -apple-system, Segoe UI, sans-serif' }}
+
+        <div className="relative flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setLangOpen(v => !v)}
+            className="w-9 h-9 grid place-items-center rounded-full bg-white/90 shadow border hover:bg-white"
+            title="Dil"
+            style={{ borderColor: "#26429933" }}
+          >
+            <Globe2 size={18} className="text-[#264299]" />
+          </button>
+
+          {langOpen && (
+            <div
+              className="absolute right-0 top-11 z-10 bg-white rounded-lg shadow border p-1"
+              style={{ borderColor: "#26429933" }}
             >
-              {SUPPORTED_LANGS.map((l) => (
-                <option key={l} value={l}>{l.toUpperCase()}</option>
+              {SUPPORTED_LANGS.map(l => (
+                <button
+                  key={l}
+                  onClick={() => { setCurrentLang(l); setLangOpen(false); }}
+                  className={`px-3 py-1 rounded text-sm w-full text-left hover:bg-black/5 ${l===currentLang ? "font-semibold" : ""}`}
+                  style={{ color: "#264299" }}
+                >
+                  {l.toUpperCase()}
+                </button>
               ))}
-            </select>
-          </div>
-          <button className="p-2 rounded-full hover:bg-black/5" title="İstifadəçi">
-            <User className="w-5 h-5" />
+            </div>
+          )}
+
+          <button className="w-9 h-9 grid place-items-center rounded-full bg-white/90 shadow border hover:bg-white" title="İstifadəçi" style={{ borderColor: "#26429933" }}>
+            <User size={18} className="text-[#264299]" />
           </button>
         </div>
       </div>
 
-      {/* 01 — Intro */}
       <section className="rounded-3xl border border-white/40 p-5 md:p-6" style={sectionGradient}>
         <div className="flex items-center justify-between mb-5">
           <NumberBadge value="01" />
@@ -429,7 +428,6 @@ export default function AdminHomeIntro() {
           </button>
         </div>
 
-        {/* Form — BG-siz & xətsiz label-lar */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
           <div>
             <FieldLabel>Heading</FieldLabel>
@@ -441,13 +439,12 @@ export default function AdminHomeIntro() {
             </div>
           </div>
 
-          <div>
+        <div>
             <FieldLabel>Text</FieldLabel>
             <Textarea value={introLang.text ?? ""} onChange={(e) => updateIntroField("text", e.target.value)} />
           </div>
         </div>
 
-        {/* Actions */}
         <div className="flex items-center gap-3 mb-2">
           <button onClick={saveIntro} className="inline-flex items-center gap-2 rounded-xl border border-[#264299] text-[#264299] bg-white/80 hover:bg-[#264299]/10 px-3 h-10 text-sm transition" title="Yadda saxla">
             <Save className="w-4 h-4" /> Yadda saxla
@@ -458,7 +455,6 @@ export default function AdminHomeIntro() {
         </div>
         {err && <div className="text-sm text-red-600 mb-4">{err}</div>}
 
-        {/* Kartlar + pager */}
         <div className="flex items-center justify-between mb-3 mt-2">
           <h3 className="font-medium text-black/70">İntrolar</h3>
           <div className="flex items-center gap-2">
@@ -494,7 +490,6 @@ export default function AdminHomeIntro() {
         {loadingIntro && <div className="mt-6 text-sm text-black/50">Yüklənir...</div>}
       </section>
 
-      {/* 02 — Gallery */}
       <section className="rounded-3xl border border-white/40 p-5 md:p-6" style={sectionGradient}>
         <div className="flex items-center justify-between mb-5">
           <NumberBadge value="02" />
@@ -503,7 +498,6 @@ export default function AdminHomeIntro() {
           </button>
         </div>
 
-        {/* Başlıqlar – BG-siz, xətsiz */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
           <div>
             <FieldLabel>Heading</FieldLabel>
@@ -516,9 +510,7 @@ export default function AdminHomeIntro() {
         </div>
         {err && <div className="text-sm text-red-600">{err}</div>}
 
-        {/* Upload + şəkillər */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-          {/* Upload card */}
           <div className="aspect-[1/1] rounded-2xl border-2 border-dashed border-sky-300/60 bg-white/60 grid place-items-center p-4">
             <div className="text-center select-none">
               <Upload className="w-6 h-6 mx-auto mb-2" />
