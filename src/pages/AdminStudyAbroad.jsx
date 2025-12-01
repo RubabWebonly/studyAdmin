@@ -122,15 +122,15 @@ function FlagTab({ img, label, active, onClick }) {
 
 /* ---- BLOG CARD ---- */
 function BlogCard({ item, index, expanded, onToggleExpand, onEdit, onDelete, currentLang }) {
-  // Dil məlumatını təhlükəsiz götür: langs[] varsa ordan, yoxdursa kök sahələrdən.
-  const L =
-    (Array.isArray(item?.langs) && item.langs.find(x => x.lang === currentLang)) ||
-    (item?.lang && item.lang === currentLang ? item : null) ||
-    (Array.isArray(item?.langs) ? item.langs[0] : item) ||
-    {};
+  // YALNIZ cari dilə aid mətni götür
+  const L = Array.isArray(item?.langs)
+    ? item.langs.find(x => (x.lang ?? x.Lang) === currentLang)
+    : (item?.lang ?? item?.Lang) === currentLang
+      ? item
+      : null;
 
-  const heading = L.heading || "Başlıq";
-  const body = L.subheading || "Açıqlama...";
+  const heading = (L?.heading ?? L?.Heading) || "—";
+  const body    = (L?.subheading ?? L?.Subheading) || "—";
   const showMoreLink = (body || "").length > 140;
 
   return (
@@ -176,7 +176,6 @@ function BlogCard({ item, index, expanded, onToggleExpand, onEdit, onDelete, cur
   );
 }
 
-/* ============ Page ============ */
 export default function AdminStudyAbroad() {
   const navigate = useNavigate();
   const [currentLang, setCurrentLang] = useState("az");
@@ -252,14 +251,29 @@ export default function AdminStudyAbroad() {
     setShowModal(true);
   }
   async function saveBlogCard() {
-    const payload = {
-      id: editing?.id ?? null,
-      orderIndex: Number(bcOrder) || 1,
-      slot: slotForModal,
-      langs: [{ lang: currentLang, heading: bcTitle.trim(), subheading: bcBody.trim() }]
-    };
-    if (editing) await updateBlogCard(editing.id, payload);
-    else await createBlogCard(payload);
+    const newLang = { lang: currentLang, heading: bcTitle.trim(), subheading: bcBody.trim() };
+    let payload;
+    if (editing) {
+      const base = Array.isArray(editing.langs) ? editing.langs : [];
+      const idx  = base.findIndex(x => (x.lang ?? x.Lang) === currentLang);
+      const merged = [...base];
+      if (idx >= 0) merged[idx] = { ...base[idx], ...newLang }; else merged.push(newLang);
+      payload = {
+        id: editing.id,
+        orderIndex: Number(bcOrder) || 1,
+        slot: slotForModal,
+        langs: merged, // bütün dilləri saxla, cari dili upsert et
+      };
+      await updateBlogCard(editing.id, payload);
+    } else {
+      payload = {
+        id: null,
+        orderIndex: Number(bcOrder) || 1,
+        slot: slotForModal,
+        langs: [newLang],
+      };
+      await createBlogCard(payload);
+    }
     setShowModal(false);
     setEditing(null);
     setBcTitle(""); setBcBody("");
@@ -272,9 +286,9 @@ export default function AdminStudyAbroad() {
   }
 
   function hasLang(it, lang) {
-    if (Array.isArray(it?.langs)) return it.langs.some(x => x.lang === lang);
-    if (it?.lang) return it.lang === lang;
-    return true; 
+    if (Array.isArray(it?.langs)) return it.langs.some(x => (x.lang ?? x.Lang) === lang);
+    if (it?.lang ?? it?.Lang)     return (it.lang ?? it.Lang) === lang;
+    return false; // yalnız uyğun dil üçün göstər
   }
   const blogList1 = useMemo(() => (b01 || []).filter(it => hasLang(it, currentLang)), [b01, currentLang]);
   const blogList2 = useMemo(() => (b02 || []).filter(it => hasLang(it, currentLang)), [b02, currentLang]);
